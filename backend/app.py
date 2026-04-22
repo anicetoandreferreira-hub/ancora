@@ -25,7 +25,6 @@ from routes.api_todos_produtos import Todos_produtos
 from routes.api_me import login_bp as me_bp
 from routes.api_logout import login_bp as logout_bp
 
-
 # Imports dos websockets
 import routes.websoket_conectUser
 import routes.websocket_aceitar_pedido_amizade
@@ -42,30 +41,40 @@ import routes.websocket_Editar_menssagem
 
 app = Flask(__name__)
 
+# CORS dinâmico: lê do .env em prod, usa localhost em dev
+cors_origins = os.getenv('CORS_ORIGINS', 'http://localhost:5173,http://127.0.0.1:5173').split(',')
+
 CORS(app, resources={r"/*": {
-    "origins": [
-        "http://127.0.0.1:5173",
-        "http://localhost:5173", 
-        "http://127.0.0.1:5173",
-        "http://127.0.0.1:5000"
-    ],
+    "origins": cors_origins,
     "supports_credentials": True,
     "methods": ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
     "allow_headers": ["Content-Type", "Authorization"]
 }})
 
+# Detecta se tá em produção pelo FLASK_ENV
+is_production = os.getenv('FLASK_ENV') == 'production'
+
 # Headers de segurança
 Talisman(app, 
     content_security_policy={
         'default-src': "'self'",
-        'connect-src': ["'self'", "ws://127.0.0.1:5000", "http://127.0.0.1:5000"],
-        'img-src': ["'self'", "data:", "blob:"],
+        'connect-src': [
+            "'self'", 
+            "ws://127.0.0.1:5000", 
+            "http://127.0.0.1:5000",
+            "wss://ancora-jd6d.onrender.com",  # Socket prod
+            "https://ancora-jd6d.onrender.com" # API prod
+        ],
+        'img-src': ["'self'", "data:", "blob:", "https://ancora-jd6d.onrender.com"],
     },
-    force_https=False,  # True em prod
-    strict_transport_security=False  # True em prod com HTTPS
+    force_https=is_production,  # True só em prod
+    strict_transport_security=is_production  # True só em prod
 )
 
-# ... resto do app.py igual
+# Rota de saúde pra testar se tá online
+@app.route('/')
+def health_check():
+    return {"status": "online", "service": "ancora-backend"}, 200
 
 app.config['SQLALCHEMY_DATABASE_URI'] = 'sqlite:///ecommerce.db'
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
@@ -76,8 +85,6 @@ app.config['MAX_CONTENT_LENGTH'] = 1024 * 1024
 os.makedirs(app.config['UPLOAD_FOLDER'], exist_ok=True)
 
 db.init_app(app)
-
-# REMOVIDO allow_unsafe_werkzeug daqui
 socketio.init_app(app)
 
 def setup_database():
@@ -97,7 +104,7 @@ app.register_blueprint(buscar_produto_Usuario)
 app.register_blueprint(upload_bp)
 app.register_blueprint(Todos_produtos)
 app.register_blueprint(me_bp)
-
+app.register_blueprint(logout_bp) # Faltava esse
 
 if __name__ == '__main__':
     setup_database()
@@ -114,5 +121,5 @@ if __name__ == '__main__':
         host="0.0.0.0", 
         port=5000, 
         debug=True,
-        allow_unsafe_werkzeug=True  # SÓ AQUI, não no init_app
+        allow_unsafe_werkzeug=True
     )
